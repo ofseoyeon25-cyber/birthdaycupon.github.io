@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>생일 축하 쿠폰북</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Canvas Confetti (축하 폭죽 효과) -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Google Fonts: Pretendard & Gowun Dodum -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 커스텀 스타일 및 애니메이션 */
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f3f4f6;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .font-cute {
+            font-family: 'Gowun Dodum', sans-serif;
+        }
+
+        /* 쿠폰 티켓 펀칭 효과 */
+        .coupon-ticket {
+            position: relative;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+
+        .coupon-ticket:hover:not(.used) {
+            transform: translateY(-2px);
+        }
+
+        /* 쿠폰 양옆 반원 모양 홈 */
+        .ticket-notch-left, .ticket-notch-right {
+            position: absolute;
+            top: 50%;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            transform: translateY(-50%);
+            z-index: 10;
+        }
+        .ticket-notch-left { left: -10px; }
+        .ticket-notch-right { right: -10px; }
+
+        /* 사용 완료 도장 애니메이션 */
+        @keyframes stampDrop {
+            0% {
+                transform: scale(2.5) rotate(-15deg);
+                opacity: 0;
+            }
+            60% {
+                transform: scale(0.9) rotate(-12deg);
+                opacity: 1;
+            }
+            100% {
+                transform: scale(1) rotate(-12deg);
+                opacity: 0.9;
+            }
+        }
+
+        .stamp-badge {
+            animation: stampDrop 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            border: 3px solid #ef4444;
+            color: #ef4444;
+            font-weight: 900;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
+        }
+
+        /* 스크롤바 숨김 (깔끔한 앱 뷰) */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* 모달 페이드인 */
+        @keyframes modalPop {
+            from { opacity: 0; transform: scale(0.95) translateY(10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-animate {
+            animation: modalPop 0.25s ease-out forwards;
+        }
+
+        /* 이미지 썸네일 비율 유지 */
+        .thumb-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-0 sm:p-4 bg-stone-200">
+
+    <!-- 모바일 앱 프레임 컨테이너 -->
+    <div id="app-frame" class="w-full max-w-[430px] h-[100dvh] sm:h-[840px] sm:rounded-[36px] shadow-2xl overflow-hidden flex flex-col relative transition-colors duration-300 border-0 sm:border-[8px] border-white">
+        
+        <!-- 상단 상태바 및 커스텀 모드 토글 바 -->
+        <header id="app-header" class="px-5 pt-5 pb-4 flex items-center justify-between z-20 transition-colors duration-300">
+            <div class="flex items-center gap-2">
+                <span class="text-xl">🎂</span>
+                <span id="header-badge" class="text-xs font-bold px-2.5 py-1 rounded-full tracking-wide">BIRTHDAY GIFT</span>
+            </div>
+            
+            <!-- 디자인/편집 모드 스위치 버튼 -->
+            <button id="toggle-edit-btn" onclick="toggleEditMode()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm transition-all active:scale-95">
+                <span id="edit-btn-icon">🎨</span>
+                <span id="edit-btn-text">꾸미기 모드</span>
+            </button>
+        </header>
+
+        <!-- 메인 스크롤 영역 -->
+        <main id="main-scroll" class="flex-1 overflow-y-auto no-scrollbar px-5 pb-24">
+            
+            <!-- 1. 사용자 뷰 (남자친구용 화면) -->
+            <div id="view-mode-content">
+                <!-- 히어로 카드 (생일 축하 메시지) -->
+                <div id="hero-card" class="rounded-3xl p-6 mb-6 shadow-sm relative overflow-hidden transition-colors duration-300">
+                    <div class="relative z-10">
+                        <!-- 메인 커버 사진 영역 (사진 등록 시 표시) -->
+                        <div id="display-hero-photo-wrap" class="hidden mb-4 rounded-2xl overflow-hidden shadow-sm border border-black/10 aspect-[16/10] bg-black/5">
+                            <img id="display-hero-photo" src="" alt="메인 커플 사진" class="w-full h-full object-cover">
+                        </div>
+                        <p id="display-subtitle" class="text-xs font-bold uppercase tracking-wider opacity-80 mb-1">HAPPY BIRTHDAY TO YOU</p>
+                        <h1 id="display-title" class="text-2xl font-black leading-snug mb-3 break-keep">사랑하는 내 남자친구,<br>생일 진심으로 축하해! 🥳</h1>
+                        <div id="message-box" class="p-3.5 rounded-2xl text-sm leading-relaxed font-cute break-keep">
+                            <p id="display-message">올해도 나랑 함께해 줘서 고마워. 오늘만큼은 세상에서 제일 행복한 하루가 되길 바라며, 언제든 쓸 수 있는 특별 쿠폰북을 준비했어! ♥</p>
+                        </div>
+                    </div>
+                    <!-- 배경 장식 이모지 -->
+                    <div class="absolute -right-3 -bottom-3 text-7xl opacity-15 select-none pointer-events-none">🎁</div>
+                </div>
+
+                <!-- 쿠폰 현황 요약 바 -->
+                <div class="flex items-center justify-between mb-3 px-1">
+                    <h2 class="text-base font-extrabold flex items-center gap-1.5">
+                        <span>🎟️ 보유 쿠폰함</span>
+                        <span id="coupon-count-badge" class="text-xs px-2 py-0.5 rounded-full font-bold">0/0</span>
+                    </h2>
+                    <span class="text-xs opacity-70">원하는 쿠폰을 눌러 사용하세요</span>
+                </div>
+
+                <!-- 쿠폰 리스트 컨테이너 -->
+                <div id="coupon-list" class="space-y-3.5">
+                    <!-- JS로 쿠폰 카드 동적 생성 -->
+                </div>
+            </div>
+
+            <!-- 2. 디자인 & 쿠폰 커스텀 모드 (여자친구 편집 화면) -->
+            <div id="edit-mode-content" class="hidden space-y-6 pb-6">
+                
+                <!-- 안내 배너 -->
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-800 flex items-start gap-2.5">
+                    <span class="text-base">💡</span>
+                    <p class="leading-relaxed">여기서 <strong>색상, 사진, 편지, 쿠폰</strong>을 마음껏 꾸밀 수 있어요! 다 꾸민 뒤 맨 아래 <strong>'선물용 HTML 파일 저장'</strong>을 누르면 내가 꾸민 내용 그대로 남자친구에게 보낼 수 있는 파일이 생성됩니다.</p>
+                </div>
+
+                <!-- 섹션 A: 앱 색상 테마 선택 -->
+                <section class="bg-white/90 backdrop-blur rounded-3xl p-5 shadow-sm border border-black/5">
+                    <h3 class="text-sm font-extrabold text-gray-800 mb-3 flex items-center gap-1.5">
+                        <span>🎨</span> 앱 컬러 테마 선택
+                    </h3>
+                    <div class="grid grid-cols-2 gap-2.5" id="theme-selector">
+                        <!-- 테마 버튼들 -->
+                    </div>
+                </section>
+
+                <!-- 섹션 B: 메인 타이틀 & 편지 & 메인 사진 수정 -->
+                <section class="bg-white/90 backdrop-blur rounded-3xl p-5 shadow-sm border border-black/5 space-y-3.5">
+                    <h3 class="text-sm font-extrabold text-gray-800 flex items-center gap-1.5">
+                        <span>💌</span> 메인 카드 & 사진 꾸미기
+                    </h3>
+                    
+                    <!-- 메인 사진 업로드 -->
+                    <div class="p-3 rounded-2xl bg-gray-50 border border-gray-200/80">
+                        <label class="block text-xs font-bold text-gray-600 mb-2">메인 카드 상단 사진 (선택사항)</label>
+                        <div class="flex items-center gap-3">
+                            <div id="edit-hero-photo-preview" class="w-16 h-16 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-gray-400 text-xs overflow-hidden shrink-0">
+                                없음
+                            </div>
+                            <div class="flex-1 flex flex-wrap gap-2">
+                                <label class="cursor-pointer px-3 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold hover:bg-gray-800 transition-colors">
+                                    📷 사진 선택
+                                    <input type="file" accept="image/*" class="hidden" onchange="handleHeroPhotoUpload(event)">
+                                </label>
+                                <button id="remove-hero-photo-btn" onclick="removeHeroPhoto()" class="hidden px-3 py-2 rounded-xl bg-red-100 text-red-600 text-xs font-bold hover:bg-red-200 transition-colors">
+                                    사진 지우기
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">상단 작은 문구</label>
+                        <input type="text" id="input-subtitle" oninput="updateTexts()" class="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">메인 축하 제목 (줄바꿈 가능)</label>
+                        <textarea id="input-title" rows="2" oninput="updateTexts()" class="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-400"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">생일 축하 편지 내용</label>
+                        <textarea id="input-message" rows="3" oninput="updateTexts()" class="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-400"></textarea>
+                    </div>
+                </section>
+
+                <!-- 섹션 C: 새 쿠폰 추가하기 -->
+                <section class="bg-white/90 backdrop-blur rounded-3xl p-5 shadow-sm border border-black/5 space-y-3.5">
+                    <h3 class="text-sm font-extrabold text-gray-800 flex items-center gap-1.5">
+                        <span>➕</span> 나만의 새 쿠폰 추가하기
+                    </h3>
+                    
+                    <!-- 아이콘 또는 사진 선택 -->
+                    <div class="flex items-center gap-3 p-3 rounded-2xl bg-gray-50 border border-gray-200/80">
+                        <div id="new-coupon-preview" class="w-12 h-12 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-2xl overflow-hidden shrink-0">
+                            🎁
+                        </div>
+                        <div class="flex-1 space-y-1.5">
+                            <div class="flex items-center gap-2">
+                                <select id="new-coupon-icon" onchange="onNewCouponEmojiChange()" class="px-2.5 py-1.5 rounded-lg border border-gray-200 text-sm bg-white font-medium">
+                                    <option value="🎁">🎁 선물</option>
+                                    <option value="🍽️">🍽️ 식사</option>
+                                    <option value="💆‍♂️">💆‍♂️ 안마</option>
+                                    <option value="🎬">🎬 영화</option>
+                                    <option value="🚗">🚗 드라이브</option>
+                                    <option value="💌">💌 편지</option>
+                                    <option value="🎮">🎮 게임</option>
+                                    <option value="🍻">🍻 술한잔</option>
+                                    <option value="🛍️">🛍️ 쇼핑</option>
+                                    <option value="👑">👑 소원</option>
+                                    <option value="❤️">❤️ 하트</option>
+                                </select>
+                                <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-pink-50 text-pink-600 border border-pink-200 text-xs font-bold hover:bg-pink-100 transition-colors">
+                                    🖼️ 내 사진 넣기
+                                    <input type="file" accept="image/*" class="hidden" onchange="handleNewCouponPhoto(event)">
+                                </label>
+                            </div>
+                            <p class="text-[11px] text-gray-400">이모지 대신 원하는 사진을 넣을 수 있어요!</p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">쿠폰 이름</label>
+                        <input type="text" id="new-coupon-title" placeholder="예: 어깨 주물러주기 30분권" class="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">쿠폰 설명 및 유효기간</label>
+                        <input type="text" id="new-coupon-desc" placeholder="예: 언제든 피곤할 때 말만 해! (유효기간: 평생)" class="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-400">
+                    </div>
+                    <button onclick="addNewCoupon()" class="w-full py-2.5 rounded-xl bg-gray-900 text-white text-sm font-bold hover:bg-gray-800 active:scale-[0.98] transition-all">
+                        + 쿠폰 리스트에 추가하기
+                    </button>
+                </section>
+
+                <!-- 섹션 D: 등록된 쿠폰 관리 (수정/삭제) -->
+                <section class="bg-white/90 backdrop-blur rounded-3xl p-5 shadow-sm border border-black/5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-extrabold text-gray-800 flex items-center gap-1.5">
+                            <span>📋</span> 등록된 쿠폰 관리
+                        </h3>
+                        <span class="text-[11px] text-gray-400">'수정'을 눌러 내용/사진 변경</span>
+                    </div>
+                    <div id="edit-coupon-list" class="space-y-2.5">
+                        <!-- 편집용 쿠폰 목록 -->
+                    </div>
+                </section>
+
+                <!-- 섹션 E: 남자친구에게 전달하기 (완성본 내보내기) -->
+                <section class="bg-gradient-to-br from-pink-50 to-amber-50 rounded-3xl p-5 shadow-sm border border-pink-200/70 space-y-3">
+                    <h3 class="text-sm font-extrabold text-gray-900 flex items-center gap-1.5">
+                        <span>🎁</span> 남자친구에게 선물하기 (파일 저장)
+                    </h3>
+                    <p class="text-xs text-gray-600 leading-relaxed">
+                        지금까지 꾸민 <strong>사진, 편지, 쿠폰이 모두 포함된 전용 앱 파일(.html)</strong>을 다운로드합니다. 이 파일을 웹에 올리거나 카톡으로 보내면 내가 꾸민 모습 그대로 열립니다!
+                    </p>
+                    <button onclick="exportCustomizedHtml()" class="w-full py-3 rounded-xl bg-pink-600 text-white text-sm font-extrabold shadow-md hover:bg-pink-700 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5">
+                        <span>💾</span> 꾸민 내용 그대로 선물용 파일 저장하기
+                    </button>
+                </section>
+
+                <!-- 섹션 F: 초기화 도구 -->
+                <section class="bg-white/90 backdrop-blur rounded-3xl p-5 shadow-sm border border-black/5 space-y-2.5">
+                    <h3 class="text-sm font-extrabold text-gray-800 mb-1 flex items-center gap-1.5">
+                        <span>🔄</span> 상태 초기화
+                    </h3>
+                    <button onclick="resetUsedCoupons()" class="w-full py-2.5 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 text-xs font-bold hover:bg-blue-100 transition-all">
+                        사용 완료된 쿠폰만 모두 '미사용'으로 되돌리기
+                    </button>
+                    <button onclick="openResetAllModal()" class="w-full py-2.5 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs font-bold hover:bg-red-100 transition-all">
+                        기본 템플릿으로 전체 초기화하기
+                    </button>
+                </section>
+
+            </div>
+        </main>
+
+        <!-- 하단 고정 플로팅 바 (선물 전달 안내 / 빠른 전환) -->
+        <footer id="app-footer" class="absolute bottom-0 left-0 right-0 px-5 py-3.5 backdrop-blur-md border-t flex items-center justify-between z-20 transition-colors duration-300">
+            <div class="text-xs opacity-80 font-medium" id="footer-status-text">
+                Made with ♥ for Your Birthday
+            </div>
+            <button onclick="showGiftTipModal()" class="text-xs font-bold px-3 py-1.5 rounded-full bg-black/10 hover:bg-black/15 transition-colors">
+                🎁 선물하는 팁
+            </button>
+        </footer>
+
+        <!-- [모달 1] 쿠폰 사용 확인 모달 -->
+        <div id="use-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/50 backdrop-blur-xs">
+            <div class="bg-white rounded-3xl max-w-xs w-full p-6 text-center shadow-2xl modal-animate">
+                <div id="modal-coupon-visual" class="w-20 h-20 mx-auto mb-3 rounded-2xl bg-gray-50 flex items-center justify-center text-5xl overflow-hidden shadow-inner">🎟️</div>
+                <h3 id="modal-coupon-title" class="text-lg font-black text-gray-900 mb-1.5">쿠폰 이름</h3>
+                <p id="modal-coupon-desc" class="text-xs text-gray-500 mb-5 break-keep">쿠폰 설명</p>
+                <div class="bg-gray-50 rounded-2xl p-3 mb-5 text-xs text-gray-600">
+                    이 쿠폰을 지금 사용하시겠어요?<br>사용 처리하면 <strong>'사용 완료'</strong> 도장이 찍힙니다!
+                </div>
+                <div class="flex gap-2.5">
+                    <button onclick="closeUseModal()" class="flex-1 py-3 rounded-xl bg-gray-100 text-gray-700 font-bold text-sm hover:bg-gray-200 transition-colors">
+                        아껴둘래요
+                    </button>
+                    <button id="confirm-use-btn" onclick="confirmUseCoupon()" class="flex-1 py-3 rounded-xl text-white font-bold text-sm shadow-md active:scale-95 transition-all">
+                        지금 사용하기!
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- [모달 2] 개별 쿠폰 수정 모달 -->
+        <div id="edit-coupon-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/50 backdrop-blur-xs">
+            <div class="bg-white rounded-3xl max-w-xs w-full p-6 text-left shadow-2xl modal-animate space-y-3.5">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-base font-black text-gray-900">✏️ 쿠폰 내용 수정</h3>
+                    <button onclick="closeEditCouponModal()" class="text-gray-400 hover:text-gray-700 text-lg font-bold">✕</button>
+                </div>
+
+                <!-- 아이콘 / 사진 수정 -->
+                <div class="flex items-center gap-3 p-3 rounded-2xl bg-gray-50 border border-gray-200">
+                    <div id="edit-modal-preview" class="w-14 h-14 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-2xl overflow-hidden shrink-0">
+                        🎁
+                    </div>
+                    <div class="flex-1 space-y-1.5">
+                        <select id="edit-modal-icon" onchange="onEditModalEmojiChange()" class="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs bg-white font-bold text-gray-700">
+                            <option value="🎁">🎁 선물 이모지</option>
+                            <option value="🍽️">🍽️ 식사 이모지</option>
+                            <option value="💆‍♂️">💆‍♂️ 안마 이모지</option>
+                            <option value="🎬">🎬 영화 이모지</option>
+                            <option value="🚗">🚗 드라이브 이모지</option>
+                            <option value="💌">💌 편지 이모지</option>
+                            <option value="🎮">🎮 게임 이모지</option>
+                            <option value="🍻">🍻 술한잔 이모지</option>
+                            <option value="🛍️">🛍️ 쇼핑 이모지</option>
+                            <option value="👑">👑 소원 이모지</option>
+                            <option value="❤️">❤️ 하트 이모지</option>
+                        </select>
+                        <label class="block text-center cursor-pointer px-2.5 py-1.5 rounded-lg bg-pink-50 text-pink-600 border border-pink-200 text-xs font-bold hover:bg-pink-100 transition-colors">
+                            🖼️ 사진으로 변경하기
+                            <input type="file" accept="image/*" class="hidden" onchange="handleEditModalPhoto(event)">
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1">쿠폰 이름</label>
+                    <input type="text" id="edit-modal-title" class="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-400">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1">쿠폰 설명 및 유효기간</label>
+                    <textarea id="edit-modal-desc" rows="2" class="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-400"></textarea>
+                </div>
+
+                <div class="flex gap-2 pt-1">
+                    <button onclick="closeEditCouponModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-bold text-xs">취소</button>
+                    <button onclick="saveEditedCoupon()" class="flex-1 py-2.5 rounded-xl bg-gray-900 text-white font-bold text-xs shadow-sm">수정 완료</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- [모달 3] 선물하기 팁 & 안내 모달 -->
+        <div id="tip-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/50 backdrop-blur-xs">
+            <div class="bg-white rounded-3xl max-w-xs w-full p-6 text-left shadow-2xl modal-animate">
+                <div class="text-3xl mb-2">💝</div>
+                <h3 class="text-base font-black text-gray-900 mb-2">남자친구에게 선물하는 방법</h3>
+                <ul class="text-xs text-gray-600 space-y-2.5 mb-5 leading-relaxed">
+                    <li>1. 상단 <strong>'🎨 꾸미기 모드'</strong>에서 테마, 커플 사진, 편지, 원하는 쿠폰들을 채워주세요.</li>
+                    <li>2. 꾸미기 모드 아래쪽의 <strong>'💾 꾸민 내용 그대로 선물용 파일 저장하기'</strong>를 누르면 내 사진과 글이 담긴 HTML 파일이 저장됩니다.</li>
+                    <li>3. 저장된 파일을 <strong>Netlify Drop</strong>이나 <strong>Tiiny.host</strong>에 올려 링크로 만들어 카톡으로 선물해 보세요!</li>
+                </ul>
+                <button onclick="closeTipModal()" class="w-full py-2.5 rounded-xl bg-gray-900 text-white font-bold text-sm">
+                    확인했어요!
+                </button>
+            </div>
+        </div>
+
+        <!-- [모달 3] 전체 초기화 확인 모달 (alert/confirm 대체) -->
+        <div id="reset-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/50 backdrop-blur-xs">
+            <div class="bg-white rounded-3xl max-w-xs w-full p-6 text-center shadow-2xl modal-animate">
+                <div class="text-4xl mb-2">⚠️</div>
+                <h3 class="text-base font-black text-gray-900 mb-1.5">처음 상태로 초기화할까요?</h3>
+                <p class="text-xs text-gray-500 mb-5">직접 수정한 문구와 추가한 쿠폰들이 모두 기본값으로 돌아갑니다.</p>
+                <div class="flex gap-2.5">
+                    <button onclick="closeResetModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-bold text-sm">취소</button>
+                    <button onclick="executeResetAll()" class="flex-1 py-2.5 rounded-xl bg-red-500 text-white font-bold text-sm">초기화하기</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 토스트 알림 메시지 -->
+        <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg z-50 transition-opacity duration-300">
+            알림 메시지
+        </div>
+
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 앱 테마 및 초기 데이터 설정
+        // ==========================================
+        const THEMES = {
+            cream: {
+                name: '미니멀 크림',
+                emoji: '🧸',
+                appBg: '#FAF6F0',
+                textMain: '#3D352E',
+                heroBg: '#EFE6D8',
+                msgBg: '#FAF6F0',
+                cardBg: '#FFFFFF',
+                accent: '#8C6D53',
+                accentText: '#FFFFFF',
+                badgeBg: '#E6D9C6',
+                badgeText: '#6B523E',
+                footerBg: 'rgba(250, 246, 240, 0.85)',
+                border: '#E8DFD1'
+            },
+            pink: {
+                name: '로맨틱 핑크',
+                emoji: '🌸',
+                appBg: '#FFF5F7',
+                textMain: '#4A2530',
+                heroBg: '#FFE3E9',
+                msgBg: '#FFF8FA',
+                cardBg: '#FFFFFF',
+                accent: '#E85D75',
+                accentText: '#FFFFFF',
+                badgeBg: '#FFD1DC',
+                badgeText: '#B8334D',
+                footerBg: 'rgba(255, 245, 247, 0.85)',
+                border: '#FAD4DD'
+            },
+            navy: {
+                name: '모던 네이비',
+                emoji: '🌌',
+                appBg: '#F0F4F8',
+                textMain: '#1E293B',
+                heroBg: '#1E293B',
+                heroTextOverride: '#FFFFFF',
+                msgBg: 'rgba(255, 255, 255, 0.12)',
+                cardBg: '#FFFFFF',
+                accent: '#3B82F6',
+                accentText: '#FFFFFF',
+                badgeBg: '#DBEAFE',
+                badgeText: '#1D4ED8',
+                footerBg: 'rgba(240, 244, 248, 0.85)',
+                border: '#E2E8F0'
+            },
+            mint: {
+                name: '산뜻한 민트',
+                emoji: '🌿',
+                appBg: '#F2FAF7',
+                textMain: '#1F3A33',
+                heroBg: '#D8F3EA',
+                msgBg: '#F4FBF9',
+                cardBg: '#FFFFFF',
+                accent: '#10B981',
+                accentText: '#FFFFFF',
+                badgeBg: '#BCEAD9',
+                badgeText: '#065F46',
+                footerBg: 'rgba(242, 250, 247, 0.85)',
+                border: '#D1EDE4'
+            }
+        };
+
+        const DEFAULT_DATA = {
+            theme: 'cream',
+            heroImage: null, // 메인 커버 사진 (Base64 Data URL)
+            subtitle: 'HAPPY BIRTHDAY TO MY LOVE',
+            title: '사랑하는 내 남자친구,\n생일 진심으로 축하해! 🥳',
+            message: '올해도 내 옆에서 든든하게 함께해 줘서 너무 고마워. 오늘만큼은 세상에서 제일 행복한 하루가 되길 바라며, 언제든 쓸 수 있는 특별 쿠폰북을 준비했어! ♥',
+            coupons: [
+                {
+                    id: 'c1',
+                    icon: '👑',
+                    image: null,
+                    title: '무조건 소원 1가지 들어주기권',
+                    desc: '무엇이든 말만 해! 오늘 하루 내가 다 들어줄게 (유효기간: 평생)',
+                    used: false,
+                    usedAt: null
+                },
+                {
+                    id: 'c2',
+                    icon: '🍽️',
+                    image: null,
+                    title: '맛있는 저녁 식사 풀코스 대접권',
+                    desc: '먹고 싶은 메뉴 고르기만 해! 내가 쏜다 탕탕! (유효기간: 올해 안에)',
+                    used: false,
+                    usedAt: null
+                },
+                {
+                    id: 'c3',
+                    icon: '🤫',
+                    image: null,
+                    title: '하루 종일 잔소리 100% 면제권',
+                    desc: '늦잠 자도, 게임 좀 오래 해도 오늘만큼은 웃으면서 넘어갑니다!',
+                    used: false,
+                    usedAt: null
+                },
+                {
+                    id: 'c4',
+                    icon: '🚗',
+                    image: null,
+                    title: '주말 데이트 코스 자유선택권',
+                    desc: '가고 싶은 곳, 하고 싶은 거 전부 오빠 마음대로 정하는 날!',
+                    used: false,
+                    usedAt: null
+                },
+                {
+                    id: 'c5',
+                    icon: '💆‍♂️',
+                    image: null,
+                    title: '정성 가득 안마 & 힐링 서비스권',
+                    desc: '피곤할 때 언제든 호출 가능! 어깨부터 발까지 꾹꾹 눌러줄게',
+                    used: false,
+                    usedAt: null
+                }
+            ]
+        };
+
+        // 내보내기 시 주입될 커스텀 데이터 슬롯 (기본은 null)
+        const EMBEDDED_CUSTOM_DATA = null;
+
+        // 상태 변수
+        let appData = {};
+        let isEditMode = false;
+        let selectedCouponIdForUse = null;
+        let newCouponTempImage = null; // 새 쿠폰 추가 시 임시 이미지
+        let editingCouponId = null;    // 수정 모달에서 편집 중인 쿠폰 ID
+        let editingTempImage = null;   // 수정 모달 내 임시 이미지
+
+        // ==========================================
+        // 2. 초기화 및 로컬 스토리지 관리
+        // ==========================================
+        function loadData() {
+            try {
+                // 1순위: 내보내기(Export)된 파일에 내장된 데이터가 있고, 아직 로컬 변경이 없는 경우
+                const saved = localStorage.getItem('bf_birthday_coupon_app_v2');
+                if (saved) {
+                    appData = JSON.parse(saved);
+                } else if (EMBEDDED_CUSTOM_DATA) {
+                    appData = JSON.parse(JSON.stringify(EMBEDDED_CUSTOM_DATA));
+                } else {
+                    appData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+                }
+            } catch (e) {
+                appData = EMBEDDED_CUSTOM_DATA 
+                    ? JSON.parse(JSON.stringify(EMBEDDED_CUSTOM_DATA)) 
+                    : JSON.parse(JSON.stringify(DEFAULT_DATA));
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem('bf_birthday_coupon_app_v2', JSON.stringify(appData));
+            } catch (e) {
+                console.error('저장 실패 (용량 초과 가능성):', e);
+                showToast('저장 공간이 부족해요. 사진 크기를 줄이거나 일부 삭제해 주세요!');
+            }
+        }
+
+        // ==========================================
+        // 2-1. 이미지 리사이즈 및 압축 유틸리티
+        // ==========================================
+        function compressImageFile(file, maxSize, callback) {
+            if (!file || !file.type.startsWith('image/')) {
+                showToast('이미지 파일만 선택할 수 있어요!');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > height) {
+                        if (width > maxSize) {
+                            height = Math.round((height * maxSize) / width);
+                            width = maxSize;
+                        }
+                    } else {
+                        if (height > maxSize) {
+                            width = Math.round((width * maxSize) / height);
+                            height = maxSize;
+                        }
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    // JPEG 0.82 품질로 압축하여 용량 최소화
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+                    callback(compressedDataUrl);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // ==========================================
+        // 3. UI 렌더링 함수
+        // ==========================================
+        function applyTheme() {
+            const t = THEMES[appData.theme] || THEMES.cream;
+            const frame = document.getElementById('app-frame');
+            const heroCard = document.getElementById('hero-card');
+            const msgBox = document.getElementById('message-box');
+            const headerBadge = document.getElementById('header-badge');
+            const editBtn = document.getElementById('toggle-edit-btn');
+            const footer = document.getElementById('app-footer');
+            const countBadge = document.getElementById('coupon-count-badge');
+
+            // 전체 배경 및 기본 글자색
+            frame.style.backgroundColor = t.appBg;
+            frame.style.color = t.textMain;
+
+            // 상단 뱃지
+            headerBadge.style.backgroundColor = t.badgeBg;
+            headerBadge.style.color = t.badgeText;
+
+            // 꾸미기 버튼 스타일
+            if (isEditMode) {
+                editBtn.style.backgroundColor = '#111827';
+                editBtn.style.color = '#FFFFFF';
+            } else {
+                editBtn.style.backgroundColor = t.cardBg;
+                editBtn.style.color = t.textMain;
+            }
+
+            // 히어로 카드 스타일 (네이비 테마 예외 처리 포함)
+            heroCard.style.backgroundColor = t.heroBg;
+            heroCard.style.color = t.heroTextOverride || t.textMain;
+            msgBox.style.backgroundColor = t.msgBg;
+
+            // 카운트 뱃지
+            countBadge.style.backgroundColor = t.badgeBg;
+            countBadge.style.color = t.badgeText;
+
+            // 하단 푸터
+            footer.style.backgroundColor = t.footerBg;
+            footer.style.borderColor = t.border;
+        }
+
+        function renderTexts() {
+            // 메인 사진 렌더링
+            const photoWrap = document.getElementById('display-hero-photo-wrap');
+            const photoEl = document.getElementById('display-hero-photo');
+            if (appData.heroImage) {
+                photoEl.src = appData.heroImage;
+                photoWrap.classList.remove('hidden');
+            } else {
+                photoEl.src = '';
+                photoWrap.classList.add('hidden');
+            }
+
+            document.getElementById('display-subtitle').textContent = appData.subtitle;
+            // 줄바꿈(\n)을 <br>로 안전하게 변환
+            const titleEl = document.getElementById('display-title');
+            titleEl.innerHTML = escapeHtml(appData.title).replace(/\n/g, '<br>');
+            
+            const msgEl = document.getElementById('display-message');
+            msgEl.innerHTML = escapeHtml(appData.message).replace(/\n/g, '<br>');
+        }
+
+        function renderCoupons() {
+            const listEl = document.getElementById('coupon-list');
+            const t = THEMES[appData.theme] || THEMES.cream;
+            listEl.innerHTML = '';
+
+            const availableCount = appData.coupons.filter(c => !c.used).length;
+            document.getElementById('coupon-count-badge').textContent = `${availableCount} / ${appData.coupons.length}장 남음`;
+
+            if (appData.coupons.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-10 opacity-60 text-sm">
+                        등록된 쿠폰이 없어요.<br>상단 '꾸미기 모드'에서 쿠폰을 추가해 주세요!
+                    </div>
+                `;
+                return;
+            }
+
+            appData.coupons.forEach(coupon => {
+                const card = document.createElement('div');
+                card.className = `coupon-ticket rounded-2xl p-4 shadow-sm border relative overflow-hidden flex items-center justify-between gap-3 ${coupon.used ? 'used opacity-75' : 'cursor-pointer'}`;
+                card.style.backgroundColor = t.cardBg;
+                card.style.borderColor = t.border;
+
+                if (!coupon.used) {
+                    card.onclick = () => openUseModal(coupon.id);
+                }
+
+                // 왼쪽 비주얼 (사진 우선, 없으면 이모지)
+                const visualHtml = coupon.image
+                    ? `<img src="${coupon.image}" alt="쿠폰 사진" class="thumb-img">`
+                    : `<span>${coupon.icon}</span>`;
+
+                card.innerHTML = `
+                    <!-- 티켓 양쪽 펀칭 홈 (배경색과 동일하게 처리) -->
+                    <div class="ticket-notch-left" style="background-color: ${t.appBg}; border-right: 1px solid ${t.border};"></div>
+                    <div class="ticket-notch-right" style="background-color: ${t.appBg}; border-left: 1px solid ${t.border};"></div>
+
+                    <!-- 왼쪽 아이콘 또는 사진 영역 -->
+                    <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl shrink-0 overflow-hidden border border-black/5" style="background-color: ${t.appBg};">
+                        ${visualHtml}
+                    </div>
+
+                    <!-- 중앙 쿠폰 정보 -->
+                    <div class="flex-1 min-w-0 pr-1">
+                        <h3 class="font-extrabold text-sm leading-snug mb-1 break-keep ${coupon.used ? 'line-through opacity-60' : ''}" style="color: ${t.textMain};">
+                            ${escapeHtml(coupon.title)}
+                        </h3>
+                        <p class="text-xs opacity-70 leading-relaxed break-keep" style="color: ${t.textMain};">
+                            ${escapeHtml(coupon.desc)}
+                        </p>
+                        ${coupon.used && coupon.usedAt ? `<p class="text-[10px] text-red-500 font-bold mt-1">사용일시: ${coupon.usedAt}</p>` : ''}
+                    </div>
+
+                    <!-- 우측 버튼 또는 사용완료 도장 -->
+                    <div class="shrink-0 pl-2 border-l border-dashed flex items-center justify-center" style="border-color: ${t.border};">
+                        ${coupon.used 
+                            ? `<div class="stamp-badge px-2 py-1 rounded-lg text-[11px] select-none">사용완료</div>`
+                            : `<button class="px-3 py-2 rounded-xl text-xs font-extrabold shadow-xs active:scale-95 transition-transform" style="background-color: ${t.accent}; color: ${t.accentText};">사용하기</button>`
+                        }
+                    </div>
+                `;
+                listEl.appendChild(card);
+            });
+        }
+
+        // ==========================================
+        // 4. 커스텀(꾸미기) 모드 렌더링 및 동작
+        // ==========================================
+            // 2. 텍스트 인풋 & 메인 사진 미리보기 채우기
+            document.getElementById('input-subtitle').value = appData.subtitle;
+            document.getElementById('input-title').value = appData.title;
+            document.getElementById('input-message').value = appData.message;
+
+            const heroPreview = document.getElementById('edit-hero-photo-preview');
+            const removeHeroBtn = document.getElementById('remove-hero-photo-btn');
+            if (appData.heroImage) {
+                heroPreview.innerHTML = `<img src="${appData.heroImage}" class="thumb-img">`;
+                removeHeroBtn.classList.remove('hidden');
+            } else {
+                heroPreview.innerHTML = '없음';
+                removeHeroBtn.classList.add('hidden');
+            }
+
+            // 3. 등록된 쿠폰 관리 목록 렌더링 (수정 & 삭제 버튼 모두 제공)
+            const editList = document.getElementById('edit-coupon-list');
+            editList.innerHTML = '';
+            appData.coupons.forEach((coupon) => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between gap-2 p-3 rounded-2xl bg-gray-50 border border-gray-100';
+                
+                const thumbHtml = coupon.image
+                    ? `<img src="${coupon.image}" class="thumb-img">`
+                    : `<span>${coupon.icon}</span>`;
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-xl overflow-hidden shrink-0">
+                            ${thumbHtml}
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-gray-800 truncate">${escapeHtml(coupon.title)}</p>
+                            <p class="text-[11px] text-gray-500 truncate">${escapeHtml(coupon.desc)}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="openEditCouponModal('${coupon.id}')" class="px-2.5 py-1.5 rounded-lg bg-gray-800 text-white text-xs font-bold hover:bg-gray-700">
+                            수정
+                        </button>
+                        <button onclick="deleteCoupon('${coupon.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-100 text-red-600 text-xs font-bold hover:bg-red-200">
+                            삭제
+                        </button>
+                    </div>
+                `;
+                editList.appendChild(item);
+            });
+        }
+
+        // 메인 카드 사진 업로드 / 삭제
+        function handleHeroPhotoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            compressImageFile(file, 640, (dataUrl) => {
+                appData.heroImage = dataUrl;
+                saveData();
+                renderEditModeControls();
+                showToast('메인 카드 사진이 등록되었어요! 📷');
+            });
+            event.target.value = '';
+        }
+
+        function removeHeroPhoto() {
+            appData.heroImage = null;
+            saveData();
+            renderEditModeControls();
+            showToast('메인 사진이 삭제되었습니다.');
+        }
+
+        // 새 쿠폰 추가용 아이콘/사진 핸들러
+        function onNewCouponEmojiChange() {
+            newCouponTempImage = null;
+            const icon = document.getElementById('new-coupon-icon').value;
+            document.getElementById('new-coupon-preview').innerHTML = icon;
+        }
+
+        function handleNewCouponPhoto(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            compressImageFile(file, 300, (dataUrl) => {
+                newCouponTempImage = dataUrl;
+                document.getElementById('new-coupon-preview').innerHTML = `<img src="${dataUrl}" class="thumb-img">`;
+                showToast('쿠폰 사진이 선택되었어요!');
+            });
+            event.target.value = '';
+        }
+
+        function updateTexts() {
+            appData.subtitle = document.getElementById('input-subtitle').value;
+            appData.title = document.getElementById('input-title').value;
+            appData.message = document.getElementById('input-message').value;
+            saveData();
+        }
+
+        function addNewCoupon() {
+            const icon = document.getElementById('new-coupon-icon').value;
+            const titleInput = document.getElementById('new-coupon-title');
+            const descInput = document.getElementById('new-coupon-desc');
+
+            const title = titleInput.value.trim();
+            const desc = descInput.value.trim() || '언제든 사용할 수 있는 특별 생일 쿠폰!';
+
+            if (!title) {
+                showToast('쿠폰 이름을 입력해 주세요! ✍️');
+                titleInput.focus();
+                return;
+            }
+
+            const newCoupon = {
+                id: 'c_' + Date.now(),
+                icon: icon,
+                image: newCouponTempImage,
+                title: title,
+                desc: desc,
+                used: false,
+                usedAt: null
+            };
+
+            appData.coupons.unshift(newCoupon);
+            saveData();
+
+            // 입력창 및 미리보기 초기화
+            titleInput.value = '';
+            descInput.value = '';
+            newCouponTempImage = null;
+            document.getElementById('new-coupon-preview').innerHTML = icon;
+
+            renderEditModeControls();
+            showToast('새 쿠폰이 추가되었어요! 🎉');
+        }
+
+        // ==========================================
+        // 4-1. 기존 쿠폰 개별 수정 모달 로직
+        // ==========================================
+        function openEditCouponModal(id) {
+            const coupon = appData.coupons.find(c => c.id === id);
+            if (!coupon) return;
+
+            editingCouponId = id;
+            editingTempImage = coupon.image || null;
+
+            document.getElementById('edit-modal-title').value = coupon.title;
+            document.getElementById('edit-modal-desc').value = coupon.desc;
+            
+            const iconSelect = document.getElementById('edit-modal-icon');
+            // 기존 아이콘이 셀렉트 옵션에 있으면 선택
+            if ([...iconSelect.options].some(opt => opt.value === coupon.icon)) {
+                iconSelect.value = coupon.icon;
+            }
+
+            const previewEl = document.getElementById('edit-modal-preview');
+            if (editingTempImage) {
+                previewEl.innerHTML = `<img src="${editingTempImage}" class="thumb-img">`;
+            } else {
+                previewEl.innerHTML = coupon.icon;
+            }
+
+            document.getElementById('edit-coupon-modal').classList.remove('hidden');
+        }
+
+        function closeEditCouponModal() {
+            editingCouponId = null;
+            editingTempImage = null;
+            document.getElementById('edit-coupon-modal').classList.add('hidden');
+        }
+
+        function onEditModalEmojiChange() {
+            editingTempImage = null;
+            const icon = document.getElementById('edit-modal-icon').value;
+            document.getElementById('edit-modal-preview').innerHTML = icon;
+        }
+
+        function handleEditModalPhoto(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            compressImageFile(file, 300, (dataUrl) => {
+                editingTempImage = dataUrl;
+                document.getElementById('edit-modal-preview').innerHTML = `<img src="${dataUrl}" class="thumb-img">`;
+                showToast('새 사진이 적용되었어요!');
+            });
+            event.target.value = '';
+        }
+
+        function saveEditedCoupon() {
+            if (!editingCouponId) return;
+            const coupon = appData.coupons.find(c => c.id === editingCouponId);
+            if (!coupon) return;
+
+            const newTitle = document.getElementById('edit-modal-title').value.trim();
+            const newDesc = document.getElementById('edit-modal-desc').value.trim();
+            const newIcon = document.getElementById('edit-modal-icon').value;
+
+            if (!newTitle) {
+                showToast('쿠폰 이름을 입력해 주세요!');
+                return;
+            }
+
+            coupon.title = newTitle;
+            coupon.desc = newDesc || '언제든 사용할 수 있는 특별 생일 쿠폰!';
+            coupon.icon = newIcon;
+            coupon.image = editingTempImage;
+
+            saveData();
+            closeEditCouponModal();
+            renderEditModeControls();
+            showToast('쿠폰이 깔끔하게 수정되었어요! ✨');
+        }
+
+        function deleteCoupon(id) {
+            appData.coupons = appData.coupons.filter(c => c.id !== id);
+            saveData();
+            renderEditModeControls();
+            showToast('쿠폰이 삭제되었습니다.');
+        }
+
+        function resetUsedCoupons() {
+            appData.coupons.forEach(c => {
+                c.used = false;
+                c.usedAt = null;
+            });
+            saveData();
+            showToast('모든 쿠폰이 미사용 상태로 초기화되었어요! ✨');
+        }
+
+        function openResetAllModal() {
+            document.getElementById('reset-modal').classList.remove('hidden');
+        }
+
+        function closeResetModal() {
+            document.getElementById('reset-modal').classList.add('hidden');
+        }
+
+        function executeResetAll() {
+            localStorage.removeItem('bf_birthday_coupon_app_v2');
+            appData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            saveData();
+            closeResetModal();
+            applyTheme();
+            renderEditModeControls();
+            showToast('처음 기본 템플릿으로 초기화되었습니다.');
+        }
+
+        // ==========================================
+        // 4-2. 커스텀 데이터 내장 HTML 파일 내보내기
+        // ==========================================
+        function exportCustomizedHtml() {
+            try {
+                // 현재 문서의 전체 HTML 소스를 가져온 뒤 EMBEDDED_CUSTOM_DATA 값을 현재 appData로 치환
+                const docHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+                const serializedData = JSON.stringify(appData);
+                
+                // EMBEDDED_CUSTOM_DATA = ... 부분을 안전하게 교체
+                const updatedHtml = docHtml.replace(
+                    /const EMBEDDED_CUSTOM_DATA = .*?;/,
+                    `const EMBEDDED_CUSTOM_DATA = ${serializedData};`
+                );
+
+                const blob = new Blob([updatedHtml], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = '남자친구_생일쿠폰북_선물용.html';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                showToast('선물용 HTML 파일이 저장되었어요! 🎁');
+            } catch (e) {
+                console.error('내보내기 오류:', e);
+                showToast('파일 저장 중 오류가 발생했어요.');
+            }
+        }
+
+        // ==========================================
+        // 5. 쿠폰 사용 모달 및 축하 폭죽 효과
+        // ==========================================
+        function openUseModal(couponId) {
+            const coupon = appData.coupons.find(c => c.id === couponId);
+            if (!coupon || coupon.used) return;
+
+            selectedCouponIdForUse = couponId;
+            const t = THEMES[appData.theme] || THEMES.cream;
+
+            const visualEl = document.getElementById('modal-coupon-visual');
+            if (coupon.image) {
+                visualEl.innerHTML = `<img src="${coupon.image}" alt="쿠폰 이미지" class="thumb-img">`;
+            } else {
+                visualEl.innerHTML = coupon.icon;
+            }
+
+            document.getElementById('modal-coupon-title').textContent = coupon.title;
+            document.getElementById('modal-coupon-desc').textContent = coupon.desc;
+            
+            const confirmBtn = document.getElementById('confirm-use-btn');
+            confirmBtn.style.backgroundColor = t.accent;
+            confirmBtn.style.color = t.accentText;
+
+            document.getElementById('use-modal').classList.remove('hidden');
+        }
+
+        function closeUseModal() {
+            selectedCouponIdForUse = null;
+            document.getElementById('use-modal').classList.add('hidden');
+        }
+
+        function confirmUseCoupon() {
+            if (!selectedCouponIdForUse) return;
+
+            const coupon = appData.coupons.find(c => c.id === selectedCouponIdForUse);
+            if (coupon) {
+                const now = new Date();
+                const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                
+                coupon.used = true;
+                coupon.usedAt = dateStr;
+                saveData();
+            }
+
+            closeUseModal();
+            renderCoupons();
+            fireCelebrationConfetti();
+            showToast('쿠폰 사용 완료! 지금 바로 여자친구에게 보여주세요 💕');
+        }
+
+        function fireCelebrationConfetti() {
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 70,
+                    spread: 65,
+                    origin: { y: 0.65 },
+                    zIndex: 100
+                });
+            }
+        }
+
+        // ==========================================
+        // 6. 유틸리티 및 안내 모달
+        // ==========================================
+        function showGiftTipModal() {
+            document.getElementById('tip-modal').classList.remove('hidden');
+        }
+
+        function closeTipModal() {
+            document.getElementById('tip-modal').classList.add('hidden');
+        }
+
+        let toastTimeout;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2500);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // 앱 시작
+        window.onload = function() {
+            loadData();
+            applyTheme();
+            renderTexts();
+            renderCoupons();
+        };
+    </script>
+</body>
+</html>
